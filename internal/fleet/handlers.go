@@ -6,13 +6,13 @@ import (
 	"net/http"
 )
 
-// Server exposes the fleet Registry over HTTP.
+// Server exposes a fleet Store over HTTP.
 type Server struct {
-	registry *Registry
+	store Store
 }
 
-func NewServer(registry *Registry) *Server {
-	return &Server{registry: registry}
+func NewServer(store Store) *Server {
+	return &Server{store: store}
 }
 
 // Routes registers all fleet endpoints on the given mux.
@@ -46,17 +46,26 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	c := s.registry.Register(req.ID, req.Endpoint, req.Labels)
+	c, err := s.store.Register(r.Context(), req.ID, req.Endpoint, req.Labels)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
 	writeJSON(w, http.StatusCreated, c)
 }
 
 func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.registry.List())
+	views, err := s.store.List(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	writeJSON(w, http.StatusOK, views)
 }
 
 func (s *Server) handleGet(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	view, err := s.registry.Get(id)
+	view, err := s.store.Get(r.Context(), id)
 	if err != nil {
 		writeNotFoundOr500(w, err)
 		return
@@ -66,7 +75,7 @@ func (s *Server) handleGet(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeregister(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := s.registry.Deregister(id); err != nil {
+	if err := s.store.Deregister(r.Context(), id); err != nil {
 		writeNotFoundOr500(w, err)
 		return
 	}
@@ -75,7 +84,7 @@ func (s *Server) handleDeregister(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := s.registry.Heartbeat(id); err != nil {
+	if err := s.store.Heartbeat(r.Context(), id); err != nil {
 		writeNotFoundOr500(w, err)
 		return
 	}
