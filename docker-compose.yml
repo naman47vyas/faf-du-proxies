@@ -15,5 +15,15 @@ services:
       timeout: 2s
       retries: 15
 
+  server:
+    build: .
+    environment:
+      DATABASE_URL: postgres://fleet:fleet@postgres:5432/fleet?sslmode=disable
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   pgdata:
